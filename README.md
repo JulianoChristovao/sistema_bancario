@@ -4,76 +4,74 @@ Fiz essa solução pensando no problema do banco digital de uma forma simples, m
 
 ## O que o sistema faz
 
-Ele registra entradas e saídas de dinheiro nas contas dos clientes e permite consultar o saldo de qualquer cliente, tanto o saldo atual quanto o saldo em um momento do passado.
+Ele registra depósitos e pagamentos nas contas dos clientes e permite consultar o saldo atual, o saldo em uma data do passado e o extrato completo.
 
-Tudo roda pelo terminal sem frontend, somente para mostrar como funciona a arquitetura.
+Tudo roda pelo terminal (sem frontend), só para mostrar a arquitetura.
 
 ## Como organizei a arquitetura
 
-Separei o código em duas partes principais:
+Separei o código em duas partes:
 
-1. **main.py**  
-   É só a interface com o usuário (o menu do terminal).  
-   Ele pergunta o que a pessoa quer fazer e chama o sistema. Não tem regra de negócio aqui.
-
-2. **sistema.py**  
-   Aqui está toda a lógica. Tem três classes:
-
-   - `Movimentacao`: representa uma entrada ou saída de dinheiro (com valor, descrição e data/hora).
-   - `Conta`: representa a conta de um cliente. Ela guarda a lista de movimentações e o saldo atual.
-   - `SistemaBancario`: é o "gerente" do sistema. Ele cuida de criar contas, registrar movimentações e consultar saldos. Também salva e carrega os dados.
+1. **main.py** — só o menu do terminal. Não tem regra de negócio.
+2. **sistema.py** — toda a lógica, com as classes:
+   - `Movimentacao`: uma entrada ou saída (guarda o valor, a descrição, a data e o saldo logo depois dela).
+   - `Conta`: a conta do cliente (lista de movimentações + saldo atual).
+   - `SistemaBancario`: o gerente. Cuida das contas, usa uma trava para operações ao mesmo tempo e grava os dados com segurança.
 
 ### Por que separei assim?
 
-Porque a regra de negócio (como calcular o saldo, como registrar uma movimentação) fica isolada da forma como o usuário interage e de como os dados são salvos.  
-Se amanhã a gente quiser colocar uma API no lugar do menu do terminal, ou trocar o arquivo JSON por um banco de dados de verdade, a gente muda pouco código.
+Porque a regra de negócio fica isolada. Se amanhã quiser colocar uma API no lugar do menu ou trocar o arquivo por um banco de dados de verdade, muda pouco código.
 
-## Decisões importantes que tomei
+## Decisões importantes
 
-### 1. O saldo é calculado a partir das movimentações
-O saldo não é só um número solto. Ele é a soma de todas as movimentações.  
-**Por quê?** Porque em sistema financeiro a gente precisa ter certeza de que o saldo sempre bate com o histórico. Se alguém perguntar “qual era o saldo no dia 10?”, o sistema soma só as movimentações até aquele dia.
+### 1. Dinheiro em centavos (inteiro)
+Em vez de `float`, uso inteiro em centavos (R$ 1,50 = 150).  
+**Por quê?** Float perde precisão nas contas. Com inteiro o saldo nunca “some” centavo.
 
-### 2. Guardo o saldo atual separado
-Além de calcular quando precisa, eu mantenho um campo `saldo_atual` atualizado.  
-**Por quê?** Para a consulta de saldo atual ser rápida (não precisa somar tudo toda hora). Quando registro uma movimentação, eu atualizo os dois juntos.
+### 2. Saldo nunca fica negativo
+Antes de debitar, o sistema verifica se o saldo é suficiente.  
+**Por quê?** Em banco real não se permite saldo negativo sem autorização especial.
 
-### 3. Uso arquivo JSON só para demonstração
-Como o banco de dados é teórico, eu salvei os dados em um arquivo JSON.  
-**Por quê?** Assim qualquer pessoa consegue rodar o programa sem instalar banco de dados.  
-Em produção eu usaria um banco relacional (como PostgreSQL) com transação, para garantir que ou a movimentação é salva completa ou não é salva nada.
+### 3. Cada movimentação guarda o saldo logo depois dela
+Não preciso somar tudo de novo para saber o saldo no passado.  
+**Por quê?** Consulta histórica fica rápida e segura.
 
-### 4. Uma aplicação só
-Não separei em vários serviços.  
-**Por quê?** O problema ainda não é grande o suficiente para justificar a complexidade de microserviços. Uma aplicação bem organizada já resolve e é mais fácil de manter.
+### 4. Trava simples (lock) para operações ao mesmo tempo
+Quando duas operações tentam mexer na mesma conta ao mesmo tempo, uma espera a outra.  
+**Por quê?** Evita que o saldo “fure” (duas pessoas pagando ao mesmo tempo e o saldo ficando negativo).
+
+### 5. Pedido repetido não cobra duas vezes (idempotência)
+Cada pedido pode ter um ID. Se o mesmo ID chegar de novo, o sistema ignora.  
+**Por quê?** Em sistemas reais o cliente pode clicar duas vezes ou a rede pode reenviar o pedido.
+
+### 6. Gravação segura
+O sistema grava primeiro em um arquivo temporário e só depois substitui o arquivo oficial.  
+**Por quê?** Se o computador desligar no meio da gravação, o arquivo não corrompe. Se não conseguir gravar, desfaz a operação na memória.
+
+### 7. Uma aplicação só
+Não separei em microserviços.  
+**Por quê?** O problema ainda não justifica a complexidade. Uma aplicação bem organizada é mais fácil de manter e entender.
 
 ## Consistência e confiabilidade
 
-- Toda vez que registro uma movimentação, o saldo é atualizado na mesma operação.
-- Em um banco real isso seria feito dentro de uma transação do banco de dados (tudo ou nada).
-- Se o arquivo não conseguir salvar, o programa avisa, mas não perde o que já estava na memória.
-- Em produção a gente abortaria a operação se não conseguisse salvar.
+- Toda operação de depósito ou pagamento atualiza o saldo e grava na mesma “transação”.
+- Se a gravação falhar, a alteração é desfeita.
+- Em produção isso seria uma transação de banco de dados (PostgreSQL, por exemplo).
 
 ## Como rodar no Windows
 
-- Rode o seguinte arquivo
 ```cmd
 python main.py
 ```
 
-**Se aparecer erro "python não é reconhecido":**
+Se aparecer “python não é reconhecido”, instale o Python em https://www.python.org/downloads/ e marque **Add Python to PATH**.
 
-- Instale o Python em: https://www.python.org/downloads/
-- Durante a instalação, marque a opção **"Add Python to PATH"**.
-- Feche e abra o Prompt de Comando novamente e tente de novo.
+O programa cria sozinho o arquivo `dados_bancarios.json`.
 
-O programa cria sozinho o arquivo `dados_bancarios.json` na mesma pasta quando você começa a usar.
+## Opção 8 – Demonstração automática
 
-## O que eu documentaria para o time
+Faz uma demonstração ao professor, em poucos segundos:
+- Um pedido repetido que não cobra duas vezes.
+- 100 pagamentos ao mesmo tempo sem o saldo ficar negativo.
 
-- Que o saldo sempre deve ser igual à soma das movimentações.
-- Que a persistência atual é só para demonstração.
-- Onde trocar o código se formos colocar um banco de dados de verdade.
-- Que a classe `Conta` é o lugar certo para colocar novas regras de negócio.
-
-Essa foi a forma que achei mais clara de resolver o problema, pensando tanto na demonstração quanto em como evoluiria para um sistema real de banco.
+Essa foi a forma que achei mais clara e segura de resolver o problema, pensando tanto na demonstração quanto em como o sistema evoluiria para um ambiente real de banco.
