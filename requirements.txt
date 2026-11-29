@@ -1,0 +1,7 @@
+# Dependências
+
+Este projeto utiliza apenas a biblioteca padrão do Python (stdlib).
+Não há dependências externas.
+
+# Para execução:
+# Python 3.10 ou superior

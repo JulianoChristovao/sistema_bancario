@@ -1,0 +1,18 @@
+# Arquivos gerados em tempo de execução
+dados_bancarios.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
